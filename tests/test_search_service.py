@@ -15,11 +15,17 @@ from unittest.mock import create_autospec
 
 import pytest
 
-from corpus.api.modules.search.repository import PassageMatch, SearchRepository
+from corpus.api.modules.search.dto import SearchRequest
+from corpus.api.modules.search.repository import (
+    PassageMatch,
+    PassageQuery,
+    SearchRepository,
+)
 from corpus.api.modules.search.service import (
     SNIPPET_CONTEXT,
     SearchService,
     find_phrases,
+    passage_query,
     snippet,
 )
 
@@ -90,7 +96,9 @@ def test_no_matches(repository):
     assert result.total == 0
     assert result.results == []
     repository.query_terms.assert_awaited_once_with("Martin County")
-    repository.count_passages.assert_awaited_once_with("Martin County")
+    repository.count_passages.assert_awaited_once_with(
+        PassageQuery.phrase("Martin County")
+    )
     # Nothing to fetch when nothing matches.
     repository.find_passages.assert_not_awaited()
 
@@ -100,7 +108,9 @@ def test_passes_the_query_limit_and_offset_to_the_repository(repository):
 
     result = search(repository, "Martin County", limit=5, offset=10)
 
-    repository.find_passages.assert_awaited_once_with("Martin County", 5, 10)
+    repository.find_passages.assert_awaited_once_with(
+        PassageQuery.phrase("Martin County"), 5, 10
+    )
     assert (result.total, result.limit, result.offset) == (30, 5, 10)
 
 
@@ -328,3 +338,103 @@ def test_short_passage_without_sentence_ends_is_kept_whole(repository):
 
     assert snip.text == "a Martin County b"
     assert (snip.match_start, snip.match_end) == (2, 15)
+
+
+# Queries with several phrases (POST /api/v1/search).
+
+
+def run_query(repository, query: PassageQuery, limit: int = 20, offset: int = 0):
+    service = SearchService(repository, archive_org_base_url=BASE_URL)
+    return asyncio.run(service.find(query, limit, offset))
+
+
+def test_maps_a_request_body_to_a_passage_query():
+    request = SearchRequest.model_validate(
+        {
+            "query": {
+                "bool": {
+                    "must": [
+                        {
+                            "bool": {
+                                "should": [
+                                    {"phrase": "Kansas Pipe Line"},
+                                    {"phrase": "Kansas Pipe Line & Gas Co."},
+                                ]
+                            }
+                        },
+                        {"phrase": "McPherson"},
+                    ],
+                    "should": [
+                        {"phrase": "Barber County"},
+                        {"phrase": "Medicine Lodge"},
+                    ],
+                    "must_not": [{"phrase": "Kansas City"}, {"phrase": "Kansas City"}],
+                    "filter": {
+                        "publication": ["pub_oil-gas-journal"],
+                        "date": {"gte": "1929-01-01", "lte": "1931-12-31"},
+                    },
+                }
+            },
+            "from": 10,
+            "size": 5,
+        }
+    )
+
+    assert passage_query(request) == PassageQuery(
+        all_of=(
+            ("Kansas Pipe Line", "Kansas Pipe Line & Gas Co."),
+            ("McPherson",),
+            ("Barber County", "Medicine Lodge"),
+        ),
+        none_of=("Kansas City",),
+        publications=("pub_oil-gas-journal",),
+        date_from=date(1929, 1, 1),
+        date_to=date(1931, 12, 31),
+    )
+    assert (request.from_, request.size) == (10, 5)
+
+
+def test_maps_a_body_without_filters():
+    request = SearchRequest.model_validate(
+        {"query": {"bool": {"should": [{"phrase": "Tulsa"}]}}}
+    )
+
+    assert passage_query(request) == PassageQuery(all_of=(("Tulsa",),))
+    assert (request.from_, request.size) == (0, 20)
+
+
+def test_query_drops_phrases_without_words_from_or_groups_and_exclusions(repository):
+    query = PassageQuery(
+        all_of=(("%%", "Martin County"),),
+        none_of=("--", "Tulsa"),
+    )
+
+    run_query(repository, query)
+
+    repository.count_passages.assert_awaited_once_with(
+        PassageQuery(all_of=(("Martin County",),), none_of=("Tulsa",))
+    )
+
+
+def test_query_with_a_group_of_only_wordless_phrases_matches_nothing(repository):
+    total, hits = run_query(
+        repository, PassageQuery(all_of=(("Martin County",), ("%%", "..")))
+    )
+
+    assert (total, hits) == (0, [])
+    repository.count_passages.assert_not_awaited()
+
+
+def test_snippets_cover_every_phrase_in_text_order_and_name_it(repository):
+    text = "Tulsa line. Martin County well. Another Tulsa line."
+    found(repository, make_match(text, ["tulsa", "martin", "county"]))
+
+    _, [hit] = run_query(
+        repository, PassageQuery(all_of=(("Martin County",), ("Tulsa", "Osage")))
+    )
+
+    assert [(s.phrase, matched(s)) for s in hit.snippets] == [
+        ("Tulsa", "Tulsa"),
+        ("Martin County", "Martin County"),
+        ("Tulsa", "Tulsa"),
+    ]
