@@ -1,0 +1,44 @@
+src/corpus/api/modules/search/service.py
+  s_00b259e8d2e32a::t_b15bc11aea2280 1,16-19,26,32-33,35,39-44,145,147,150-189,191-192,197-202,207,227-238,240-253
+  s_00b259e8d2e32a::t_0c07be6a99dab2 203-206
+  s_00b259e8d2e32a::t_6f1aa2b8e7f1ca 239
+tests/test_search.py
+  s_00b259e8d2e32a::t_06a88fddce4038 469
+  s_00b259e8d2e32a::t_0c07be6a99dab2 351-352,360-363,366-367,401-402,528-532,568-574,577-581,586-614
+  s_00b259e8d2e32a::t_c8456f1f470e17 411-468,470-527,533-567,575-576,582-585,615-655
+  s_00b259e8d2e32a::t_c4a4d54a61e179 20-24,45-46,133,269-274
+tests/test_search_service.py
+  s_00b259e8d2e32a::t_0c07be6a99dab2 18,366-369
+  s_00b259e8d2e32a::t_c8456f1f470e17 28,341-365,370-440
+  s_00b259e8d2e32a::t_c4a4d54a61e179 19-23,99-101,111-113
+src/corpus/api/modules/search/repository.py
+  s_00b259e8d2e32a::t_06a88fddce4038 16,81
+  s_00b259e8d2e32a::t_4b26b16112a591 3-8,12,27-54,73-80,84-96,124-125,130,132,146,181
+  s_00b259e8d2e32a::t_8c55bd506ca593 26
+README.md
+  s_00b259e8d2e32a::t_e6603e8210e49d 117-148
+src/corpus/api/modules/search/dto.py
+  s_00b259e8d2e32a::t_0c07be6a99dab2 82-85
+  s_00b259e8d2e32a::t_c702697976573b 38-81,86-152
+  s_00b259e8d2e32a::t_dcffe833ecf910 4,6-13
+  s_00b259e8d2e32a::t_18f1b3db75ef76 176,178-179
+  s_00b259e8d2e32a::t_b281228973f6c7 201-212
+src/corpus/api/modules/search/router.py
+  s_00b259e8d2e32a::t_f61984e52ff731 8-13,41-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "31db1da440348236b1d7265098bacb4f0515ef72",
+  "prompts": {},
+  "sessions": {
+    "s_00b259e8d2e32a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cd2719bc-c271-4189-b703-763d1dd16bfb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "kadesola <kadesola@gmail.com>"
+    }
+  }
+}
