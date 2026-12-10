@@ -1,0 +1,32 @@
+README.md
+  s_00b259e8d2e32a::t_0a096ede290bdf 147-148
+src/corpus/api/modules/search/repository.py
+  s_00b259e8d2e32a::t_0a096ede290bdf 21-26,125-131
+tests/test_search.py
+  s_00b259e8d2e32a::t_0a096ede290bdf 394-396
+  s_00b259e8d2e32a::t_66dd1a558bfd8a 387,390,650
+  s_00b259e8d2e32a::t_f57dac9d3f2b61 634-649,651-652
+src/corpus/api/modules/search/service.py
+  s_00b259e8d2e32a::t_0a096ede290bdf 163-166
+src/corpus/api/modules/search/dto.py
+  s_00b259e8d2e32a::t_66dd1a558bfd8a 3,65,67,91-94,109-112,167
+  s_00b259e8d2e32a::t_0a096ede290bdf 113
+tests/test_search_service.py
+  s_00b259e8d2e32a::t_0a096ede290bdf 73-75,100,131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.3",
+  "base_commit_sha": "f11db3eeec2b43e503cc5b25e3f30dc3c3aff931",
+  "prompts": {},
+  "sessions": {
+    "s_00b259e8d2e32a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cd2719bc-c271-4189-b703-763d1dd16bfb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "kadesola <kadesola@gmail.com>"
+    }
+  }
+}
