@@ -144,6 +144,8 @@ curl -X POST localhost:9001/api/v1/search -H 'Content-Type: application/json' -d
   `date` (`gte` and/or `lte`, inclusive, on the issue date). `network` is not supported yet.
 - Phrases match within one passage: AND means every phrase occurs in the same ~250-word
   passage. Each phrase follows the rules above (2 to 200 characters, whole words).
+- A request holds at most 50 phrases in all, counting every `must`, `should` and
+  `must_not` phrase.
 - Unknown keys, deeper nesting and bad values are rejected with a 422 that says what's
   wrong. `from` defaults to 0 and `size` to 20 (at most 100).
 

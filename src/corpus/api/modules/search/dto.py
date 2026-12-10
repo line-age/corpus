@@ -1,6 +1,6 @@
 """Request and response models for the search API."""
 
-from datetime import date
+import datetime
 from typing import Annotated, Self
 
 from pydantic import (
@@ -62,9 +62,9 @@ class PhraseGroup(_Strict):
 
 
 class DateRange(_Strict):
-    gte: date | None = None
+    gte: datetime.date | None = None
     """Earliest issue date, inclusive."""
-    lte: date | None = None
+    lte: datetime.date | None = None
     """Latest issue date, inclusive."""
 
     @model_validator(mode="after")
@@ -88,6 +88,10 @@ class Filters(_Strict):
     date: DateRange | None = None
 
 
+MAX_PHRASES = 50
+"""The most phrases one request may hold, counting every must, should and must_not."""
+
+
 class BoolQuery(_Strict):
     """(every `must` clause) AND (at least one `should` phrase, if any) AND NOT (any
     `must_not` phrase), within `filter`. `should` always means "at least one matches",
@@ -102,6 +106,11 @@ class BoolQuery(_Strict):
     def _check(self) -> Self:
         if not self.must and not self.should:
             raise ValueError("query needs at least one must or should phrase")
+        count = len(self.should) + len(self.must_not)
+        for clause in self.must:
+            count += 1 if isinstance(clause, Phrase) else len(clause.bool.should)
+        if count > MAX_PHRASES:
+            raise ValueError(f"query has {count} phrases; the limit is {MAX_PHRASES}")
         return self
 
 
@@ -155,7 +164,7 @@ class DocumentCitation(BaseModel):
 
     identifier: str
     title: str
-    publication_date: date | None
+    publication_date: datetime.date | None
     volume: str | None
     issue: str | None
     source_url: str

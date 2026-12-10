@@ -384,16 +384,16 @@ def test_repository_finds_passages_by_score_and_pages_them(migrated_db, corpus):
 def test_repository_splits_the_query_as_the_index_does(migrated_db):
     terms = _repository_call(
         migrated_db,
-        lambda repo: repo.query_terms("Zorb_town O'Brien, Gas-Light 3.5 %%"),
+        lambda repo: repo.query_terms(["Zorb_town O'Brien, Gas-Light 3.5 %%", "%% --"]),
     )
 
-    assert terms == ["zorb_town", "o'brien", "gas", "light", "3.5"]
+    assert terms == [["zorb_town", "o'brien", "gas", "light", "3.5"], []]
 
 
 def test_repository_finds_no_terms_in_a_query_without_words(migrated_db):
-    assert (
-        _repository_call(migrated_db, lambda repo: repo.query_terms("%% -- ..")) == []
-    )
+    assert _repository_call(
+        migrated_db, lambda repo: repo.query_terms(["%% -- .."])
+    ) == [[]]
 
 
 def test_repository_reports_word_positions_as_character_offsets(migrated_db, corpus):
@@ -629,6 +629,25 @@ def test_rejects_invalid_bodies(migrated_db, make_client, body):
     response = make_client().post(URL, json=body)
 
     assert response.status_code == 422
+
+
+def test_accepts_50_phrases_and_rejects_51(migrated_db, make_client):
+    def body(extra: int) -> dict:
+        group = {"bool": {"should": [{"phrase": f"Zorbatown {i}"} for i in range(20)]}}
+        return {
+            "query": {
+                "bool": {
+                    "must": [group, group],
+                    "must_not": [{"phrase": f"Zorbaville {i}"} for i in range(extra)],
+                }
+            }
+        }
+
+    client = make_client()
+    assert client.post(URL, json=body(10)).status_code == 200
+    response = client.post(URL, json=body(11))
+    assert response.status_code == 422
+    assert "query has 51 phrases; the limit is 50" in response.text
 
 
 def test_rejection_says_what_is_wrong(migrated_db, make_client):

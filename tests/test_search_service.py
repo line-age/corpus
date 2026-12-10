@@ -70,7 +70,9 @@ def repository():
     """A SearchRepository mock that finds nothing. Autospec limits it to the real class's
     methods and signatures, so a renamed or removed method fails the test."""
     mock = create_autospec(SearchRepository, instance=True)
-    mock.query_terms.side_effect = lambda query: re.findall(r"\w+", query.lower())
+    mock.query_terms.side_effect = lambda queries: [
+        re.findall(r"\w+", query.lower()) for query in queries
+    ]
     mock.count_passages.return_value = 0
     mock.find_passages.return_value = []
     return mock
@@ -95,7 +97,7 @@ def test_no_matches(repository):
 
     assert result.total == 0
     assert result.results == []
-    repository.query_terms.assert_awaited_once_with("Martin County")
+    repository.query_terms.assert_awaited_once_with(("Martin County",))
     repository.count_passages.assert_awaited_once_with(
         PassageQuery.phrase("Martin County")
     )
@@ -126,7 +128,7 @@ def test_offset_past_the_end_returns_the_total_without_fetching(repository):
 
 def test_a_query_without_words_skips_the_search(repository):
     repository.query_terms.side_effect = None
-    repository.query_terms.return_value = []
+    repository.query_terms.return_value = [[]]
 
     result = search(repository, "%%")
 

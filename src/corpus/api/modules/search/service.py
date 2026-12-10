@@ -160,10 +160,10 @@ class SearchService:
         self, query: PassageQuery, limit: int, offset: int
     ) -> tuple[int, list[SearchHit]]:
         """How many passages match `query`, and `limit` of them from `offset`, cited."""
-        terms = {
-            phrase: await self._repository.query_terms(phrase)
-            for phrase in (*query.positive_phrases(), *query.none_of)
-        }
+        phrases = tuple(dict.fromkeys((*query.positive_phrases(), *query.none_of)))
+        terms = dict(
+            zip(phrases, await self._repository.query_terms(phrases), strict=True)
+        )
         groups = tuple(tuple(p for p in group if terms[p]) for group in query.all_of)
         # A group with no phrase that has words can match nothing, so neither can the
         # query: skip the count and the search.

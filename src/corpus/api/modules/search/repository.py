@@ -18,7 +18,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 # Splits text into words as passage_bm25 does. The index sets no tokenizer, so it uses
 # pg_search's default, unicode_words; change both together.
-_QUERY_TERMS = text("SELECT CAST(CAST(:query AS text) AS pdb.unicode_words)::text[]")
+# One round trip for all of a request's phrases, returned in the order given.
+_QUERY_TERMS = text(
+    "SELECT CAST(t.query AS pdb.unicode_words)::text[]"
+    " FROM unnest(CAST(:queries AS text[])) WITH ORDINALITY AS t(query, n)"
+    " ORDER BY t.n"
+)
 
 Span = tuple[int, int]
 
@@ -117,9 +122,13 @@ class SearchRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def query_terms(self, query: str) -> list[str]:
-        """The words of `query`, lower-cased, as the search index splits text into words."""
-        return list(await self._session.scalar(_QUERY_TERMS, {"query": query}) or [])
+    async def query_terms(self, queries: Sequence[str]) -> list[list[str]]:
+        """The words of each of `queries`, lower-cased, as the search index splits text
+        into words, in the order given."""
+        if not queries:
+            return []
+        rows = await self._session.scalars(_QUERY_TERMS, {"queries": list(queries)})
+        return [list(terms or []) for terms in rows]
 
     async def count_passages(self, query: PassageQuery) -> int:
         """How many passages match the query."""
