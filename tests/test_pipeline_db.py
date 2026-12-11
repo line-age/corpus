@@ -241,3 +241,25 @@ def test_failures_are_recorded_and_retried(repo):
     assert repo.pending("classify", PGJ) == []  # gave up after 3
     assert repo.pending("classify", PGJ, force=True) == [ident]
     assert json.dumps(repo.failures()[0]["error"]) == '"boom"'
+
+
+def test_a_year_range_selects_only_issues_dated_in_it(repo):
+    repo.ensure_publication(PGJ, "P&GJ", 1)
+    undated = {**ITEMS[0], "identifier": "sim_pipeline-gas-journal_undated"}
+    del undated["date"]
+    repo.upsert_items(PGJ, [*ITEMS, undated])
+    early, late = ITEMS[0]["identifier"], ITEMS[1]["identifier"]
+    for ident in (early, late, undated["identifier"]):
+        repo.mark(ident, "enumerate", ok=True)
+
+    assert repo.pending("classify", PGJ, years=(1950, 1961)) == [late]
+    assert repo.pending("classify", PGJ, years=(1925, 1925)) == [early]
+    assert repo.pending("classify", PGJ, years=(1930, 1940)) == []
+    # Without a range every listed item is pending, the undated one too.
+    assert len(repo.pending("classify", PGJ)) == 3
+
+    for ident in (early, late):
+        for stage in ("classify", "lane"):
+            repo.mark(ident, stage, ok=True)
+    sel = S.Selection(PGJ, years=(1920, 1930))
+    assert S._select(repo, "mirror", sel) == [early]

@@ -149,6 +149,7 @@ class Repo:
         identifiers: Sequence[str] | None = None,
         limit: int | None = None,
         force: bool = False,
+        years: tuple[int, int] | None = None,
     ) -> list[str]:
         st = BY_NAME[stage]
         cur = db.stage_state.alias("cur")
@@ -176,6 +177,11 @@ class Repo:
             )
         if stage in WINDOWED_STAGES:
             q = q.where(_in_window(db.item.c.issue_date))
+        if years is not None:
+            first, last = years
+            q = q.where(
+                db.item.c.issue_date.between(date(first, 1, 1), date(last, 12, 31))
+            )
         if collection:
             q = q.where(db.item.c.collection == collection)
         if identifiers is not None:
