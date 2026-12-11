@@ -46,10 +46,14 @@ class Selection:
     identifiers: Sequence[str] | None = None
     limit: int | None = None
     force: bool = False
+    # Only items whose issue date falls in these years, both included.
+    years: tuple[int, int] | None = None
 
 
 def _select(repo: Repo, stage: str, sel: Selection) -> list[str]:
-    return repo.pending(stage, sel.collection, sel.identifiers, sel.limit, sel.force)
+    return repo.pending(
+        stage, sel.collection, sel.identifiers, sel.limit, sel.force, sel.years
+    )
 
 
 def _per_item(

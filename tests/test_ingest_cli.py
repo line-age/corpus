@@ -1,0 +1,53 @@
+"""The ingest CLI's year range options, checked before anything touches the database."""
+
+import pytest
+import typer
+from corpus_ingest import cli
+from typer.testing import CliRunner
+
+
+def test_no_years_means_the_whole_window():
+    assert cli._years(None, None) is None
+
+
+@pytest.mark.parametrize(
+    ("from_year", "to_year", "expected"),
+    [
+        (1929, 1931, (1929, 1931)),
+        (1929, None, (1929, 1961)),
+        (None, 1931, (1920, 1931)),
+        (1930, 1930, (1930, 1930)),
+    ],
+)
+def test_one_side_defaults_to_the_window_edge(from_year, to_year, expected):
+    assert cli._years(from_year, to_year) == expected
+
+
+@pytest.mark.parametrize(
+    ("from_year", "to_year", "message"),
+    [
+        (1931, 1929, "1931 is after --to-year 1929"),
+        (1919, 1931, "1919 is outside 1920-1961"),
+        (1929, 1962, "1962 is outside 1920-1961"),
+    ],
+)
+def test_a_bad_range_is_refused(from_year, to_year, message):
+    with pytest.raises(typer.BadParameter, match=message):
+        cli._years(from_year, to_year)
+
+
+def test_run_refuses_a_backwards_range_before_connecting():
+    result = CliRunner().invoke(
+        cli.app,
+        [
+            "run",
+            "-c",
+            "pub_oil-gas-journal",
+            "--from-year",
+            "1931",
+            "--to-year",
+            "1929",
+        ],
+    )
+    assert result.exit_code == 2
+    assert "1931 is after --to-year 1929" in result.output

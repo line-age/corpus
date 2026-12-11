@@ -32,6 +32,14 @@ Limit = Annotated[
     int | None, typer.Option("--limit", "-n", help="at most this many items")
 ]
 Force = Annotated[bool, typer.Option("--force", help="redo items already done")]
+FromYear = Annotated[
+    int | None,
+    typer.Option("--from-year", help="only issues dated in or after this year"),
+]
+ToYear = Annotated[
+    int | None,
+    typer.Option("--to-year", help="only issues dated in or before this year"),
+]
 
 
 def _repo() -> Repo:
@@ -56,10 +64,33 @@ def _ids(path: Path | None) -> list[str] | None:
     return [ln for ln in lines if ln]
 
 
+def _years(from_year: int | None, to_year: int | None) -> tuple[int, int] | None:
+    """The year range to work on, or None for every year in the window."""
+    if from_year is None and to_year is None:
+        return None
+    first = FIRST_YEAR if from_year is None else from_year
+    last = LAST_YEAR if to_year is None else to_year
+    for name, year in (("--from-year", first), ("--to-year", last)):
+        if not FIRST_YEAR <= year <= LAST_YEAR:
+            raise typer.BadParameter(
+                f"{year} is outside {FIRST_YEAR}-{LAST_YEAR}", param_hint=name
+            )
+    if first > last:
+        raise typer.BadParameter(
+            f"{first} is after --to-year {last}", param_hint="--from-year"
+        )
+    return first, last
+
+
 def _sel(
-    collection: str | None, ids: Path | None, limit: int | None, force: bool
+    collection: str | None,
+    ids: Path | None,
+    limit: int | None,
+    force: bool,
+    from_year: int | None = None,
+    to_year: int | None = None,
 ) -> S.Selection:
-    return S.Selection(collection, _ids(ids), limit, force)
+    return S.Selection(collection, _ids(ids), limit, force, _years(from_year, to_year))
 
 
 def _report(res: S.Result) -> None:
@@ -99,9 +130,15 @@ def classify(
     ids: Ids = None,
     limit: Limit = None,
     force: Force = False,
+    from_year: FromYear = None,
+    to_year: ToYear = None,
 ) -> None:
     """Record each item's kind: issue, index, supplement or other."""
-    _report(S.classify_stage(_repo(), _sel(collection, ids, limit, force)))
+    _report(
+        S.classify_stage(
+            _repo(), _sel(collection, ids, limit, force, from_year, to_year)
+        )
+    )
 
 
 @app.command()
@@ -110,9 +147,13 @@ def lane(
     ids: Ids = None,
     limit: Limit = None,
     force: Force = False,
+    from_year: FromYear = None,
+    to_year: ToYear = None,
 ) -> None:
     """Record license and retrieval lanes (controlplane I-0006)."""
-    _report(S.lane_stage(_repo(), _sel(collection, ids, limit, force)))
+    _report(
+        S.lane_stage(_repo(), _sel(collection, ids, limit, force, from_year, to_year))
+    )
 
 
 @app.command()
@@ -121,6 +162,8 @@ def mirror(
     ids: Ids = None,
     limit: Limit = None,
     force: Force = False,
+    from_year: FromYear = None,
+    to_year: ToYear = None,
 ) -> None:
     """Copy each item's hOCR, page numbers, text and meta files into the raw lake."""
 
@@ -130,7 +173,7 @@ def mirror(
                 _repo(),
                 ia,
                 _store(),
-                _sel(collection, ids, limit, force),
+                _sel(collection, ids, limit, force, from_year, to_year),
                 get_settings().concurrency,
             )
 
@@ -143,13 +186,20 @@ def pages(
     ids: Ids = None,
     limit: Limit = None,
     force: Force = False,
+    from_year: FromYear = None,
+    to_year: ToYear = None,
     workers: Annotated[int, typer.Option(help="parser processes")] = max(
         1, (os.cpu_count() or 2) - 1
     ),
 ) -> None:
     """Split each mirrored item into one row per leaf."""
     _report(
-        S.pages_stage(_repo(), _store(), _sel(collection, ids, limit, force), workers)
+        S.pages_stage(
+            _repo(),
+            _store(),
+            _sel(collection, ids, limit, force, from_year, to_year),
+            workers,
+        )
     )
 
 
@@ -159,9 +209,15 @@ def normalise(
     ids: Ids = None,
     limit: Limit = None,
     force: Force = False,
+    from_year: FromYear = None,
+    to_year: ToYear = None,
 ) -> None:
     """Derive each page's search text. Raw text is untouched."""
-    _report(S.normalise_stage(_repo(), _sel(collection, ids, limit, force)))
+    _report(
+        S.normalise_stage(
+            _repo(), _sel(collection, ids, limit, force, from_year, to_year)
+        )
+    )
 
 
 @app.command("passages")
@@ -170,9 +226,15 @@ def passages_cmd(
     ids: Ids = None,
     limit: Limit = None,
     force: Force = False,
+    from_year: FromYear = None,
+    to_year: ToYear = None,
 ) -> None:
     """Cut indexed kinds into overlapping passages with offsets into raw text."""
-    _report(S.passages_stage(_repo(), _sel(collection, ids, limit, force)))
+    _report(
+        S.passages_stage(
+            _repo(), _sel(collection, ids, limit, force, from_year, to_year)
+        )
+    )
 
 
 @app.command()
@@ -181,9 +243,13 @@ def index(
     ids: Ids = None,
     limit: Limit = None,
     force: Force = False,
+    from_year: FromYear = None,
+    to_year: ToYear = None,
 ) -> None:
     """Make sure the BM25 index exists and record items as searchable."""
-    _report(S.index_stage(_repo(), _sel(collection, ids, limit, force)))
+    _report(
+        S.index_stage(_repo(), _sel(collection, ids, limit, force, from_year, to_year))
+    )
 
 
 @app.command()
@@ -191,13 +257,18 @@ def run(
     collection: Annotated[str, typer.Option("--collection", "-c")],
     ids: Ids = None,
     limit: Limit = None,
+    from_year: FromYear = None,
+    to_year: ToYear = None,
     skip_enumerate: Annotated[
         bool, typer.Option(help="items are already listed")
     ] = False,
 ) -> None:
-    """Every stage in order for one collection. Safe to re-run; done items are skipped."""
+    """Every stage in order for one collection. Safe to re-run; done items are skipped.
+
+    --from-year and --to-year narrow every stage after enumerate, which still lists the
+    whole collection: an issue's date is only known once it is listed."""
     ident_list = _ids(ids)
-    sel = S.Selection(collection, ident_list, limit, False)
+    sel = S.Selection(collection, ident_list, limit, False, _years(from_year, to_year))
     repo, store, cfg = _repo(), _store(), get_settings()
 
     async def network() -> list[S.Result]:

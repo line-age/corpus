@@ -91,7 +91,15 @@ uv run corpus-ingest export --sample 20 -o review.csv
 Each stage is also its own command (`enumerate`, `classify`, `lane`, `mirror`, `pages`,
 `normalise`, `passages`, `index`). Every one is safe to re-run: items already done are skipped,
 failed items are retried up to three times, and finishing a stage for an item resets the stages
-after it. `--force` redoes items regardless. Set `CORPUS_TEST_DATABASE_URL` to run the ingest
+after it. `--force` redoes items regardless. `--from-year` and `--to-year` limit `run` and every
+stage after `enumerate` to issues dated in those years, both included, inside 1920-1961; give one
+and the other defaults to the window's edge:
+
+```sh
+uv run corpus-ingest run -c pub_oil-gas-journal --from-year 1929 --to-year 1931
+```
+
+Set `CORPUS_TEST_DATABASE_URL` to run the ingest
 end-to-end test; without it, that test is skipped.
 
 ## Search
