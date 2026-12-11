@@ -1,4 +1,4 @@
-"""Search logic: cites each passage that pg_search finds for a phrase.
+"""Search logic: cites each passage that pg_search finds for a query.
 
 pg_search does the matching and ranking in the database (see the repository). It finds
 the passages that contain the query as a phrase and ranks them by BM25: a passage scores
@@ -13,22 +13,35 @@ each passage into a citation with a snippet for each occurrence of the phrase.
 - Where the phrase is comes from pg_search too: the query's words as the index splits
   them, and where each of them occurs in the passage. This module only picks out the
   places those words occur together, in order.
+- A query is one phrase (GET) or several combined with AND, OR and NOT (POST). Each
+  snippet names the phrase it matched, so a caller can see why a passage matched.
+- A phrase with no words (only punctuation) can match nothing: it is dropped from an OR
+  group and from the excluded phrases, and a group left with no phrase matches nothing.
 - A statement ends at ".", "!" or "?" followed by whitespace. Abbreviations such as "Co."
   end it early; SNIPPET_CONTEXT keeps long ones bounded.
 """
 
 import re
 from collections.abc import Sequence
+from dataclasses import replace
 from itertools import pairwise
 
 from corpus.api.modules.search.dto import (
     DocumentCitation,
     PageCitation,
+    Phrase,
+    QueryResponse,
     SearchHit,
+    SearchRequest,
     SearchResponse,
     Snippet,
 )
-from corpus.api.modules.search.repository import PassageMatch, SearchRepository, Span
+from corpus.api.modules.search.repository import (
+    PassageMatch,
+    PassageQuery,
+    SearchRepository,
+    Span,
+)
 from corpus.lib.logger import logger
 
 SNIPPET_CONTEXT = 200
@@ -129,39 +142,70 @@ class SearchService:
     async def search(self, query: str, limit: int, offset: int) -> SearchResponse:
         """The passages containing `query` as a phrase, most relevant first, `limit` of them
         from `offset`, each cited with a snippet around every occurrence of the phrase."""
-        terms = await self._repository.query_terms(query)
-        total = 0
-        matches: list[PassageMatch] = []
-        # A query with no words (only punctuation) can match nothing,
-        # so we skip the count and the search.
-        if terms:
-            total = await self._repository.count_passages(query)
-            if offset < total:
-                matches = await self._repository.find_passages(query, limit, offset)
+        total, hits = await self.find(PassageQuery.phrase(query), limit, offset)
         return SearchResponse(
-            query=query,
-            total=total,
-            limit=limit,
-            offset=offset,
-            results=[self._hit(match, terms) for match in matches],
+            query=query, total=total, limit=limit, offset=offset, results=hits
         )
 
-    def _hit(self, match: PassageMatch, terms: Sequence[str]) -> SearchHit:
-        found = find_phrases(match.search_text, match.word_spans, terms)
+    async def query(self, request: SearchRequest) -> QueryResponse:
+        """The passages matching a POST /api/v1/search body, most relevant first."""
+        total, hits = await self.find(
+            passage_query(request), request.size, request.from_
+        )
+        return QueryResponse(
+            total=total, from_=request.from_, size=request.size, results=hits
+        )
+
+    async def find(
+        self, query: PassageQuery, limit: int, offset: int
+    ) -> tuple[int, list[SearchHit]]:
+        """How many passages match `query`, and `limit` of them from `offset`, cited."""
+        phrases = tuple(dict.fromkeys((*query.positive_phrases(), *query.none_of)))
+        terms = dict(
+            zip(phrases, await self._repository.query_terms(phrases), strict=True)
+        )
+        groups = tuple(tuple(p for p in group if terms[p]) for group in query.all_of)
+        # A group with no phrase that has words can match nothing, so neither can the
+        # query: skip the count and the search.
+        if not all(groups):
+            return 0, []
+        query = replace(
+            query, all_of=groups, none_of=tuple(p for p in query.none_of if terms[p])
+        )
+        total = await self._repository.count_passages(query)
+        matches: list[PassageMatch] = []
+        if offset < total:
+            matches = await self._repository.find_passages(query, limit, offset)
+        phrases = [(p, terms[p]) for p in query.positive_phrases()]
+        return total, [self._hit(match, phrases) for match in matches]
+
+    def _hit(
+        self, match: PassageMatch, phrases: Sequence[tuple[str, Sequence[str]]]
+    ) -> SearchHit:
+        found = sorted(
+            (start, end, phrase)
+            for phrase, terms in phrases
+            for start, end in find_phrases(match.search_text, match.word_spans, terms)
+        )
         if not found:
-            # The index matched the passage, but its word positions don't spell the phrase.
-            # Cite the start of the passage rather than drop the result.
+            # The index matched the passage, but its word positions don't spell any of
+            # the phrases. Cite the start of the passage rather than drop the result.
             logger.warning(
                 "search match not located in passage",
                 extra={"identifier": match.identifier, "leaf": match.leaf},
             )
-            found = [(0, 0)]
-        snippets = [
-            Snippet(text=text, match_start=match_start, match_end=match_end)
-            for text, match_start, match_end in (
-                snippet(match.search_text, start, end) for start, end in found
+            found = [(0, 0, phrases[0][0])]
+        snippets = []
+        for start, end, phrase in found:
+            text, match_start, match_end = snippet(match.search_text, start, end)
+            snippets.append(
+                Snippet(
+                    phrase=phrase,
+                    text=text,
+                    match_start=match_start,
+                    match_end=match_end,
+                )
             )
-        ]
         source_url = f"{self._archive_org_base_url}/details/{match.identifier}"
         return SearchHit(
             document=DocumentCitation(
@@ -180,3 +224,30 @@ class SearchService:
             snippets=snippets,
             score=round(match.score, 4),
         )
+
+
+def passage_query(request: SearchRequest) -> PassageQuery:
+    """The PassageQuery for a POST /api/v1/search body.
+
+    Each `must` phrase is a group of one and each `must` bool is a group of its `should`
+    phrases; a top-level `should` is one more group, since `should` always means "at
+    least one matches".
+    """
+    bool_query = request.query.bool
+    groups: list[tuple[str, ...]] = []
+    for clause in bool_query.must:
+        if isinstance(clause, Phrase):
+            groups.append((clause.phrase,))
+        else:
+            groups.append(tuple(p.phrase for p in clause.bool.should))
+    if bool_query.should:
+        groups.append(tuple(p.phrase for p in bool_query.should))
+    filters = bool_query.filter
+    dates = filters.date if filters else None
+    return PassageQuery(
+        all_of=tuple(tuple(dict.fromkeys(group)) for group in groups),
+        none_of=tuple(dict.fromkeys(p.phrase for p in bool_query.must_not)),
+        publications=tuple(filters.publication or ()) if filters else (),
+        date_from=dates.gte if dates else None,
+        date_to=dates.lte if dates else None,
+    )

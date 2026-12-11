@@ -17,7 +17,11 @@ import pytest
 from corpus_core import db
 from sqlalchemy import create_engine, delete, insert
 
-from corpus.api.modules.search.repository import PassageMatch, SearchRepository
+from corpus.api.modules.search.repository import (
+    PassageMatch,
+    PassageQuery,
+    SearchRepository,
+)
 from corpus.config import Settings
 from corpus.db import make_engine, make_sessionmaker
 
@@ -38,6 +42,8 @@ class Corpus:
     """Identifier of the 1951 item."""
     early: str
     """Identifier of the 1950 item."""
+    collection: str
+    """Collection id of both items, unique to the test."""
 
 
 @pytest.fixture
@@ -124,7 +130,7 @@ def corpus(migrated_db: Settings) -> Iterator[Corpus]:
                             pipeline_version=1,
                         )
                     )
-        yield Corpus(late=late, early=early)
+        yield Corpus(late=late, early=early, collection=collection)
         with engine.begin() as conn:
             # Pages and passages go with their items.
             conn.execute(delete(db.item).where(db.item.c.identifier.in_([late, early])))
@@ -260,7 +266,12 @@ def test_cites_the_phrase_after_multibyte_characters(corpus, make_client):
     assert leaves(body, corpus) == [("late", 11)]
     # The lone "Basin" at the start is not the phrase.
     assert body["results"][0]["snippets"] == [
-        {"text": "The Quorvale Basin lies here.", "match_start": 4, "match_end": 18}
+        {
+            "phrase": "Quorvale Basin",
+            "text": "The Quorvale Basin lies here.",
+            "match_start": 4,
+            "match_end": 18,
+        }
     ]
 
 
@@ -337,7 +348,8 @@ def _repository_call(settings: Settings, call):
 
 def test_repository_counts_matching_passages(migrated_db, corpus):
     count = _repository_call(
-        migrated_db, lambda repo: repo.count_passages("ZORBATOWN county")
+        migrated_db,
+        lambda repo: repo.count_passages(PassageQuery.phrase("ZORBATOWN county")),
     )
 
     assert count == 4
@@ -345,10 +357,14 @@ def test_repository_counts_matching_passages(migrated_db, corpus):
 
 def test_repository_finds_passages_by_score_and_pages_them(migrated_db, corpus):
     every = _repository_call(
-        migrated_db, lambda repo: repo.find_passages("Zorbatown County", 100, 0)
+        migrated_db,
+        lambda repo: repo.find_passages(
+            PassageQuery.phrase("Zorbatown County"), 100, 0
+        ),
     )
     page = _repository_call(
-        migrated_db, lambda repo: repo.find_passages("Zorbatown County", 2, 1)
+        migrated_db,
+        lambda repo: repo.find_passages(PassageQuery.phrase("Zorbatown County"), 2, 1),
     )
 
     assert all(isinstance(match, PassageMatch) for match in every)
@@ -368,21 +384,22 @@ def test_repository_finds_passages_by_score_and_pages_them(migrated_db, corpus):
 def test_repository_splits_the_query_as_the_index_does(migrated_db):
     terms = _repository_call(
         migrated_db,
-        lambda repo: repo.query_terms("Zorb_town O'Brien, Gas-Light 3.5 %%"),
+        lambda repo: repo.query_terms(["Zorb_town O'Brien, Gas-Light 3.5 %%", "%% --"]),
     )
 
-    assert terms == ["zorb_town", "o'brien", "gas", "light", "3.5"]
+    assert terms == [["zorb_town", "o'brien", "gas", "light", "3.5"], []]
 
 
 def test_repository_finds_no_terms_in_a_query_without_words(migrated_db):
-    assert (
-        _repository_call(migrated_db, lambda repo: repo.query_terms("%% -- ..")) == []
-    )
+    assert _repository_call(
+        migrated_db, lambda repo: repo.query_terms(["%% -- .."])
+    ) == [[]]
 
 
 def test_repository_reports_word_positions_as_character_offsets(migrated_db, corpus):
     [match] = _repository_call(
-        migrated_db, lambda repo: repo.find_passages("Quorvale Basin", 10, 0)
+        migrated_db,
+        lambda repo: repo.find_passages(PassageQuery.phrase("Quorvale Basin"), 10, 0),
     )
 
     # Every occurrence of each query word, in order, including the lone "Basin".
@@ -391,3 +408,267 @@ def test_repository_reports_word_positions_as_character_offsets(migrated_db, cor
         "Quorvale",
         "Basin",
     ]
+
+
+# POST /api/v1/search: phrases combined with AND, OR and NOT, and filters.
+
+
+def query(*, page_size: int = 100, **bool_query) -> dict:
+    return {"query": {"bool": bool_query}, "size": page_size}
+
+
+def phrases(*texts: str) -> list[dict]:
+    return [{"phrase": text} for text in texts]
+
+
+def post(make_client, body: dict) -> dict:
+    response = make_client().post(URL, json=body)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_must_requires_every_phrase(corpus, make_client):
+    body = post(make_client, query(must=phrases("Zorbatown County", "wildcat")))
+
+    assert body["total"] == 2
+    assert sorted(leaves(body, corpus)) == [("late", 7), ("late", 8)]
+    assert (body["from"], body["size"]) == (0, 100)
+
+
+def test_should_requires_at_least_one_phrase(corpus, make_client):
+    body = post(make_client, query(should=phrases("Quorvale Basin", "Early Zorbatown")))
+
+    assert sorted(leaves(body, corpus)) == [("early", 4), ("late", 11)]
+
+
+def test_an_or_group_inside_must_and_must_not(corpus, make_client):
+    body = post(
+        make_client,
+        query(
+            must=[{"bool": {"should": phrases("Zorbatown County", "Quorvale Basin")}}],
+            must_not=phrases("wildcat"),
+        ),
+    )
+
+    # Every Zorbatown County passage except the two that mention a wildcat, and Quorvale.
+    assert sorted(leaves(body, corpus)) == [("early", 4), ("late", 9), ("late", 11)]
+
+
+def test_a_top_level_should_next_to_must_still_has_to_match(corpus, make_client):
+    body = post(
+        make_client,
+        query(must=phrases("Zorbatown County"), should=phrases("wildcat", "Early")),
+    )
+
+    assert sorted(leaves(body, corpus)) == [("early", 4), ("late", 7), ("late", 8)]
+
+
+def test_each_snippet_names_the_phrase_it_matched(corpus, make_client):
+    body = post(make_client, query(must=phrases("Zorbatown County", "test")))
+
+    [hit] = [h for h in body["results"] if h["page"]["leaf_number"] == 7]
+    assert [(s["phrase"], matched_text(s)) for s in hit["snippets"]] == [
+        ("Zorbatown County", "Zorbatown County"),
+        ("Zorbatown County", "Zorbatown County"),
+        ("test", "test"),
+        ("Zorbatown County", "Zorbatown County"),
+    ]
+
+
+def matched_text(snippet: dict) -> str:
+    return snippet["text"][snippet["match_start"] : snippet["match_end"]]
+
+
+def test_date_filter_is_inclusive(corpus, make_client):
+    def dates(**date_range) -> list[tuple[str, int]]:
+        body = post(
+            make_client,
+            query(must=phrases("Zorbatown County"), filter={"date": date_range}),
+        )
+        return sorted(leaves(body, corpus))
+
+    assert dates(gte="1951-06-07") == [("late", 7), ("late", 8), ("late", 9)]
+    assert dates(lte="1950-01-05") == [("early", 4)]
+    assert dates(gte="1950-01-06", lte="1951-06-06") == []
+
+
+def test_publication_filter(corpus, make_client):
+    def total(*publications: str) -> int:
+        body = post(
+            make_client,
+            query(
+                must=phrases("Zorbatown County"),
+                filter={"publication": list(publications)},
+            ),
+        )
+        return body["total"]
+
+    assert total(corpus.collection) == 4
+    assert total("pub_nowhere", corpus.collection) == 4
+    assert total("pub_nowhere") == 0
+
+
+def test_phrases_and_filters_together(corpus, make_client):
+    body = post(
+        make_client,
+        query(
+            must=phrases("Zorbatown County"),
+            must_not=phrases("wildcat"),
+            filter={"publication": [corpus.collection], "date": {"gte": "1951-01-01"}},
+        ),
+    )
+
+    assert leaves(body, corpus) == [("late", 9)]
+
+
+def test_post_pages_by_from_and_size(corpus, make_client):
+    every = post(make_client, query(must=phrases("Zorbatown County")))
+    page = post(
+        make_client,
+        {
+            "query": {"bool": {"must": phrases("Zorbatown County")}},
+            "from": 1,
+            "size": 2,
+        },
+    )
+
+    assert (page["total"], page["from"], page["size"]) == (4, 1, 2)
+    assert page["results"] == every["results"][1:3]
+
+
+def test_a_phrase_without_words_in_an_or_group_is_ignored(corpus, make_client):
+    body = post(make_client, query(should=phrases("%%", "Quorvale Basin")))
+
+    assert leaves(body, corpus) == [("late", 11)]
+
+
+def test_a_must_phrase_without_words_matches_nothing(corpus, make_client):
+    body = post(make_client, query(must=phrases("Zorbatown County", "%%")))
+
+    assert (body["total"], body["results"]) == (0, [])
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"query": {}},
+        {"query": {"bool": {}}},
+        {"query": {"bool": {"must_not": [{"phrase": "Zorbatown"}]}}},
+        {"query": {"bool": {"must": []}}},
+        {"query": {"bool": {"must": [{"phrase": "a"}]}}},
+        {"query": {"bool": {"must": [{"phrase": "x" * 201}]}}},
+        {"query": {"bool": {"must": [{"text": "Zorbatown"}]}}},
+        {"query": {"bool": {"must": [{"bool": {"must": [{"phrase": "Zorbatown"}]}}]}}},
+        {"query": {"bool": {"must": [{"bool": {"should": []}}]}}},
+        {
+            "query": {
+                "bool": {
+                    "must": [
+                        {
+                            "bool": {
+                                "should": [
+                                    {"bool": {"should": [{"phrase": "Zorbatown"}]}}
+                                ]
+                            }
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "query": {
+                "bool": {"should": [{"bool": {"should": [{"phrase": "Zorbatown"}]}}]}
+            }
+        },
+        {"query": {"bool": {"must": [{"phrase": "Zorbatown"}], "boost": 2}}},
+        {"query": {"bool": {"must": [{"phrase": "Zorbatown"}]}}, "rerank": True},
+        {
+            "query": {
+                "bool": {
+                    "must": [{"phrase": "Zorbatown"}],
+                    "filter": {"network": ["gas"]},
+                }
+            }
+        },
+        {
+            "query": {
+                "bool": {
+                    "must": [{"phrase": "Zorbatown"}],
+                    "filter": {"publication": []},
+                }
+            }
+        },
+        {
+            "query": {
+                "bool": {"must": [{"phrase": "Zorbatown"}], "filter": {"date": {}}}
+            }
+        },
+        {
+            "query": {
+                "bool": {
+                    "must": [{"phrase": "Zorbatown"}],
+                    "filter": {"date": {"gte": "1951-13-01"}},
+                }
+            }
+        },
+        {
+            "query": {
+                "bool": {
+                    "must": [{"phrase": "Zorbatown"}],
+                    "filter": {"date": {"gte": "1952-01-01", "lte": "1951-01-01"}},
+                }
+            }
+        },
+        {"query": {"bool": {"must": [{"phrase": "Zorbatown"}]}}, "size": 0},
+        {"query": {"bool": {"must": [{"phrase": "Zorbatown"}]}}, "size": 101},
+        {"query": {"bool": {"must": [{"phrase": "Zorbatown"}]}}, "from": -1},
+    ],
+)
+def test_rejects_invalid_bodies(migrated_db, make_client, body):
+    response = make_client().post(URL, json=body)
+
+    assert response.status_code == 422
+
+
+def test_accepts_50_phrases_and_rejects_51(migrated_db, make_client):
+    def body(extra: int) -> dict:
+        group = {"bool": {"should": [{"phrase": f"Zorbatown {i}"} for i in range(20)]}}
+        return {
+            "query": {
+                "bool": {
+                    "must": [group, group],
+                    "must_not": [{"phrase": f"Zorbaville {i}"} for i in range(extra)],
+                }
+            }
+        }
+
+    client = make_client()
+    assert client.post(URL, json=body(10)).status_code == 200
+    response = client.post(URL, json=body(11))
+    assert response.status_code == 422
+    assert "query has 51 phrases; the limit is 50" in response.text
+
+
+def test_rejection_says_what_is_wrong(migrated_db, make_client):
+    response = make_client().post(
+        URL, json={"query": {"bool": {"must_not": [{"phrase": "Zorbatown"}]}}}
+    )
+
+    assert "at least one must or should phrase" in response.text
+
+
+def test_repository_filters_by_publication_and_date(migrated_db, corpus):
+    count = _repository_call(
+        migrated_db,
+        lambda repo: repo.count_passages(
+            PassageQuery(
+                all_of=(("Zorbatown County",),),
+                publications=(corpus.collection,),
+                date_from=date(1951, 1, 1),
+                date_to=date(1951, 12, 31),
+            )
+        ),
+    )
+
+    assert count == 3

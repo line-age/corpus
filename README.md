@@ -114,7 +114,40 @@ every occurrence of the phrase in the passage, the statement that contains it.
   `text` is the statement around that occurrence, from the passage's normalised text
   (whitespace collapsed, words hyphenated across a line break rejoined), and
   `match_start` and `match_end` locate the match within `text`, for highlighting. Two
-  occurrences in one statement give two entries with the same `text`.
+  occurrences in one statement give two entries with the same `text`. `phrase` names the
+  query phrase the occurrence matches.
+
+`POST /api/v1/search` takes a JSON body that combines phrases, borrowing the clause names of
+Elasticsearch's bool query (issue #31). It returns the same results, with `total`, `from`
+and `size`:
+
+```sh
+curl -X POST localhost:9001/api/v1/search -H 'Content-Type: application/json' -d '{
+  "query": {"bool": {
+    "must": [
+      {"bool": {"should": [{"phrase": "Kansas Pipe Line"}, {"phrase": "Kansas Pipe Line & Gas Co."}]}},
+      {"phrase": "McPherson"}
+    ],
+    "must_not": [{"phrase": "Kansas City"}],
+    "filter": {"publication": ["pub_pipeline-gas-journal"], "date": {"gte": "1929-01-01", "lte": "1931-12-31"}}
+  }},
+  "from": 0, "size": 10
+}'
+```
+
+- `must`: every clause matches (AND). A clause is a `phrase`, or a `bool` holding only
+  `should` phrases (an OR inside the AND). Nesting goes no deeper.
+- `should`: at least one phrase matches (OR). Unlike Elasticsearch, this holds next to
+  `must` too; it never only adds to the score.
+- `must_not`: no phrase matches (NOT). A query needs at least one `must` or `should` phrase.
+- `filter` narrows without changing scores: `publication` (collection ids, any of them) and
+  `date` (`gte` and/or `lte`, inclusive, on the issue date). `network` is not supported yet.
+- Phrases match within one passage: AND means every phrase occurs in the same ~250-word
+  passage. Each phrase follows the rules above (2 to 200 characters, whole words).
+- A request holds at most 50 phrases in all, counting every `must`, `should` and
+  `must_not` phrase.
+- Unknown keys, deeper nesting and bad values are rejected with a 422 that says what's
+  wrong. `from` defaults to 0 and `size` to 20 (at most 100).
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
