@@ -1,0 +1,27 @@
+README.md
+  s_86371c5a11d733::t_d42764ad2d9b62 102-103
+fixtures/ogj-1929-1931.txt
+  s_86371c5a11d733::t_75a28bf89d1b51 1-165
+fixtures/README.md
+  s_86371c5a11d733::t_75a28bf89d1b51 11-17
+tests/test_ingest_cli.py
+  s_86371c5a11d733::t_d42764ad2d9b62 6,55-69
+tests/test_pipeline_db.py
+  s_86371c5a11d733::t_d42764ad2d9b62 266-282
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "1cfd10e075718a4c3a8506f6338354ffc2edba7d",
+  "prompts": {},
+  "sessions": {
+    "s_86371c5a11d733": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "858ddcf4-93b9-4897-93da-85f5421865cb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Florence Egwu <florence.egwu@internetbrands.com>"
+    }
+  }
+}
