@@ -99,8 +99,8 @@ and the other defaults to the window's edge:
 uv run corpus-ingest run -c pub_oil-gas-journal --from-year 1929 --to-year 1931
 ```
 
-Set `CORPUS_TEST_DATABASE_URL` to run the ingest
-end-to-end test; without it, that test is skipped.
+Set `CORPUS_TEST_DATABASE_URL` to an empty ParadeDB database to run the ingest end-to-end
+tests; they drop and recreate its `public` schema. Without it, they are skipped.
 
 ## Search
 

@@ -3,6 +3,7 @@
 import pytest
 import typer
 from corpus_ingest import cli
+from corpus_ingest import stages as S
 from typer.testing import CliRunner
 
 
@@ -51,3 +52,18 @@ def test_run_refuses_a_backwards_range_before_connecting():
     )
     assert result.exit_code == 2
     assert "1931 is after --to-year 1929" in result.output
+
+
+def test_a_stage_command_passes_its_years_on(monkeypatch):
+    seen: list[S.Selection] = []
+
+    def fake_stage(_repo, sel: S.Selection) -> S.Result:
+        seen.append(sel)
+        return S.Result("classify")
+
+    monkeypatch.setattr(cli, "_repo", lambda: None)
+    monkeypatch.setattr(S, "classify_stage", fake_stage)
+    result = CliRunner().invoke(cli.app, ["classify", "--from-year", "1929"])
+    assert result.exit_code == 0, result.output
+    [sel] = seen
+    assert sel.years == (1929, 1961)

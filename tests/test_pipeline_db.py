@@ -263,3 +263,20 @@ def test_a_year_range_selects_only_issues_dated_in_it(repo):
             repo.mark(ident, stage, ok=True)
     sel = S.Selection(PGJ, years=(1920, 1930))
     assert S._select(repo, "mirror", sel) == [early]
+
+
+def test_a_year_range_includes_its_first_and_last_days(repo):
+    repo.ensure_publication(PGJ, "P&GJ", 1)
+    items = [
+        {**ITEMS[0], "identifier": f"sim_pipeline-gas-journal_{day}", "date": day}
+        for day in ("1928-12-31", "1929-01-01", "1931-12-31", "1932-01-01")
+    ]
+    repo.upsert_items(PGJ, items)
+    for it in items:
+        repo.mark(it["identifier"], "enumerate", ok=True)
+
+    found = repo.pending("classify", PGJ, years=(1929, 1931))
+    assert [i.removeprefix("sim_pipeline-gas-journal_") for i in found] == [
+        "1929-01-01",
+        "1931-12-31",
+    ]
