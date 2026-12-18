@@ -20,7 +20,7 @@ helm template corpus deploy/chart --set image.tag=sha-0123abc
 | `image.tag` | Required. One tag for the api and ingest images, e.g. `sha-<short>` from CI. |
 | `api.env` | Extra settings, as name: value. See `.env.example`. The database settings come from the database secret. |
 | `migrations.enabled` | `alembic upgrade head` on both databases before the API starts. |
-| `ingest.jobs` | One CronJob per entry: `schedule`, `suspend`, `args` for `corpus-ingest`. None by default. |
+| `ingest.jobs` | One CronJob per entry: `schedule`, `suspend`, `args` for `corpus-ingest`. None by default. Give `run` and `pages` a `--workers` that fits `ingest.resources`. |
 | `ingest.rawStore` | Empty for `file:///raw` on the `rawStorage` volume, or `s3://bucket[/prefix]`. |
 | `rawStorage.*` | The raw volume, ReadWriteMany. `existingClaim` to bring your own. |
 | `database.<api\|ingest>.existingSecret` | Use an external database instead of a CNPG cluster. The secret needs the keys of a CNPG app secret: `host`, `port`, `dbname`, `username`, `password`, `uri`. |
