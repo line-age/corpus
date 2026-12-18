@@ -1,0 +1,29 @@
+apps/ingest/src/corpus_ingest/cli.py
+  s_86371c5a11d733::t_a697d87ba6030b 43-51,200,269,295
+tests/test_ingest_cli.py
+  s_86371c5a11d733::t_c28c54c70cd8ae 70-99,102-109
+  s_86371c5a11d733::t_c6e002c53d28b3 100-101
+deploy/chart/README.md
+  s_86371c5a11d733::t_c28c54c70cd8ae 23
+deploy/chart/values.yaml
+  s_86371c5a11d733::t_c28c54c70cd8ae 50-52,57
+README.md
+  s_86371c5a11d733::t_9054562d828661 105
+  s_86371c5a11d733::t_c28c54c70cd8ae 102-104,106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "2e889efc4185576c8f18e492dbeee9d3470157c9",
+  "prompts": {},
+  "sessions": {
+    "s_86371c5a11d733": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "858ddcf4-93b9-4897-93da-85f5421865cb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Florence Egwu <florence.egwu@internetbrands.com>"
+    }
+  }
+}
