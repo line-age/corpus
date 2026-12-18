@@ -99,6 +99,11 @@ and the other defaults to the window's edge:
 uv run corpus-ingest run -c pub_oil-gas-journal --from-year 1929 --to-year 1931
 ```
 
+`--workers` sets how many processes `pages` (and `run`) parse with; the default is one fewer
+than the CPUs. Each holds a whole item's hOCR in memory, so with little memory, or in a
+container, where the CPU count is the node's and not the container's share, set it to fit:
+with 8 GB, 10 workers ran out of memory on 1929-1931 *Oil and Gas Journal* issues and 3 did not.
+
 Set `CORPUS_TEST_DATABASE_URL` to an empty ParadeDB database to run the ingest end-to-end
 tests; they drop and recreate its `public` schema. Without it, they are skipped.
 

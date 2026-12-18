@@ -47,12 +47,14 @@ ingest:
   rawStore: ""
   # One CronJob per entry, running `corpus-ingest <args>`. A suspended job never fires on its
   # own; run it with `kubectl create job --from=cronjob/<release>-ingest-<name> <job name>`.
-  # Every stage is resumable, so a run that stops can simply be run again.
+  # Every stage is resumable, so a run that stops can simply be run again. Pass --workers to
+  # run and pages: by default they start one parser per CPU of the node, each holding a whole
+  # item's hOCR, which outgrows the memory limit above.
   #   jobs:
   #     run:
   #       schedule: "0 3 * * *"
   #       suspend: true
-  #       args: [run, -c, some-collection, --limit, "15"]
+  #       args: [run, -c, some-collection, --limit, "15", --workers, "2"]
   jobs: {}
 
 # file:///raw for ingest, when ingest.rawStore is empty.

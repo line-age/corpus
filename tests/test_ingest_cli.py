@@ -67,3 +67,43 @@ def test_a_stage_command_passes_its_years_on(monkeypatch):
     assert result.exit_code == 0, result.output
     [sel] = seen
     assert sel.years == (1929, 1961)
+
+
+def test_run_parses_pages_with_the_workers_it_is_given(monkeypatch):
+    seen: list[int] = []
+
+    def fake_pages(_repo, _store, _sel, workers: int) -> S.Result:
+        seen.append(workers)
+        return S.Result("pages")
+
+    class FakeIA:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+    async def fake_mirror(*_args) -> S.Result:
+        return S.Result("mirror")
+
+    monkeypatch.setattr(cli, "_repo", lambda: None)
+    monkeypatch.setattr(cli, "_store", lambda: None)
+    monkeypatch.setattr(cli, "_ia", FakeIA)
+    monkeypatch.setattr(S, "mirror_stage", fake_mirror)
+    monkeypatch.setattr(S, "pages_stage", fake_pages)
+    for stage in ("classify", "lane", "normalise", "passages", "index"):
+        monkeypatch.setattr(
+            S, f"{stage}_stage", lambda _repo, _sel, name=stage: S.Result(name)
+        )
+
+    result = CliRunner().invoke(
+        cli.app,
+        ["run", "-c", "pub_oil-gas-journal", "--skip-enumerate", "--workers", "2"],
+    )
+    assert result.exit_code == 0, result.output
+    assert seen == [2]
+
+
+def test_workers_must_be_at_least_one():
+    result = CliRunner().invoke(cli.app, ["pages", "--workers", "0"])
+    assert result.exit_code == 2

@@ -40,6 +40,15 @@ ToYear = Annotated[
     int | None,
     typer.Option("--to-year", help="only issues dated in or before this year"),
 ]
+# Each parser holds a whole item's hOCR in memory. In a container, os.cpu_count() is the
+# node's CPUs, not the container's share, so set this to fit the memory limit.
+Workers = Annotated[
+    int,
+    typer.Option(
+        min=1, help="parser processes for pages; each holds one item's hOCR in memory"
+    ),
+]
+DEFAULT_WORKERS = max(1, (os.cpu_count() or 2) - 1)
 
 
 def _repo() -> Repo:
@@ -188,9 +197,7 @@ def pages(
     force: Force = False,
     from_year: FromYear = None,
     to_year: ToYear = None,
-    workers: Annotated[int, typer.Option(help="parser processes")] = max(
-        1, (os.cpu_count() or 2) - 1
-    ),
+    workers: Workers = DEFAULT_WORKERS,
 ) -> None:
     """Split each mirrored item into one row per leaf."""
     _report(
@@ -259,6 +266,7 @@ def run(
     limit: Limit = None,
     from_year: FromYear = None,
     to_year: ToYear = None,
+    workers: Workers = DEFAULT_WORKERS,
     skip_enumerate: Annotated[
         bool, typer.Option(help="items are already listed")
     ] = False,
@@ -284,7 +292,7 @@ def run(
         return out
 
     results = asyncio.run(network())
-    results.append(S.pages_stage(repo, store, sel, max(1, (os.cpu_count() or 2) - 1)))
+    results.append(S.pages_stage(repo, store, sel, workers))
     results.append(S.normalise_stage(repo, sel))
     results.append(S.passages_stage(repo, sel))
     results.append(S.index_stage(repo, sel))
