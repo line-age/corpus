@@ -1,0 +1,33 @@
+apps/ingest/src/corpus_ingest/cli.py
+  s_00b259e8d2e32a::t_59ebbe06f68673 266-269
+  s_00b259e8d2e32a::t_fbacc1de193159 35-42,67-84,86-91,93,133-134,150-151,165-166,176,189-190,212-213,229-230,246-247,260-261,271
+  s_00b259e8d2e32a::t_42d5491ae93d23 137-141,154-156,197-202,216-220,233-237,250-252
+tests/test_pipeline_db.py
+  s_00b259e8d2e32a::t_42d5491ae93d23 252-253,262
+  s_00b259e8d2e32a::t_705d2591dc14dd 244-251,254-261,263-265
+tests/test_ingest_cli.py
+  s_00b259e8d2e32a::t_705d2591dc14dd 1-41,51-53
+  s_00b259e8d2e32a::t_42d5491ae93d23 42-50
+apps/ingest/src/corpus_ingest/stages.py
+  s_00b259e8d2e32a::t_fbacc1de193159 49-50,54-56
+apps/ingest/src/corpus_ingest/repo.py
+  s_00b259e8d2e32a::t_fbacc1de193159 152,180-184
+README.md
+  s_00b259e8d2e32a::t_0d65d2ea20f1e5 94-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.3",
+  "base_commit_sha": "6acd2360b5d6daa9aae8f0d679a3f8b3f1774c01",
+  "prompts": {},
+  "sessions": {
+    "s_00b259e8d2e32a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cd2719bc-c271-4189-b703-763d1dd16bfb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "kadesola <kadesola@gmail.com>"
+    }
+  }
+}
